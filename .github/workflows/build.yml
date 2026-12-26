@@ -14,14 +14,17 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
+      # Build explicit Capacitor plugin proxies for the app's plain HTML runtime.
+      - run: npm run build:capacitor-plugins
       - run: npx cap add android
+      - run: npx cap sync android
       - run: npx capacitor-assets generate --android
       - run: |
           M=android/app/src/main
-          mkdir -p $M/res/drawable $ANDROID_USER_HOME
-          cp native/ic_stat_notify.xml $M/res/drawable/
-          cp native/debug.keystore $ANDROID_USER_HOME/
-          sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/><application|' $M/AndroidManifest.xml
+          mkdir -p "$M/res/drawable" "$ANDROID_USER_HOME"
+          cp native/ic_stat_notify.xml "$M/res/drawable/"
+          cp native/debug.keystore "$ANDROID_USER_HOME/"
+          sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><application|' "$M/AndroidManifest.xml"
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
@@ -34,6 +37,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install
+      - run: npm run build:capacitor-plugins
       - run: npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
         with: { name: exe, path: dist/*.exe }
