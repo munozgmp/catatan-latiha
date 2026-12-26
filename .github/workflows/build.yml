@@ -1,0 +1,39 @@
+name: Build APK dan EXE
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      ANDROID_USER_HOME: /home/runner/.android
+    steps:
+      - uses: actions/checkout@v4
+      - run: for z in *.zip; do if [ -f "$z" ]; then unzip -o "$z"; fi; done
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install
+      - run: npx cap add android
+      - run: npx capacitor-assets generate --android
+      - run: |
+          M=android/app/src/main
+          mkdir -p $M/res/drawable $ANDROID_USER_HOME
+          cp native/ic_stat_notify.xml $M/res/drawable/
+          cp native/debug.keystore $ANDROID_USER_HOME/
+          sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.USE_EXACT_ALARM"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/><application|' $M/AndroidManifest.xml
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: for z in *.zip; do if [ -f "$z" ]; then unzip -o "$z"; fi; done
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - run: npx electron-builder --win portable --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: dist/*.exe }
