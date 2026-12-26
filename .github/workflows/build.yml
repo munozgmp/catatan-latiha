@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: bash
-        run: for z in *.zip; do if [ -f "$z" ]; then unzip -o "$z"; fi; done
+        run: for z in *.zip; do if [ -f "$z" ]; then 7z x -y "$z"; fi; done
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install
