@@ -1,5 +1,9 @@
-name: Build APK dan EXE
-on: [push, workflow_dispatch]
+name: Build Catatan Latihan APK dan EXE
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -8,36 +12,95 @@ jobs:
       ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v4
-      - run: for z in *.zip; do if [ -f "$z" ]; then unzip -o "$z"; fi; done
+      - name: Extract only the selected project archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT_ZIP="Catatan-Latihan-Notif-FIX-v2.zip"
+          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the V2 archive to repository root."; exit 1; }
+          unzip -o "$PROJECT_ZIP" -d .
+          test -f package.json && test -f www/index.html && test -f capacitor.config.json
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm install
-      # Build explicit Capacitor plugin proxies for the app's plain HTML runtime.
-      - run: npm run build:capacitor-plugins
-      - run: npx cap add android
-      - run: npx cap sync android
-      - run: npx capacitor-assets generate --android
-      - run: |
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+      - name: Bundle Capacitor plugin proxies
+        run: npm run build:capacitor-plugins
+      - name: Generate Android project and sync native plugins
+        run: |
+          if [ -d android ]; then
+            npx cap sync android
+          else
+            npx cap add android
+            npx cap sync android
+          fi
+      - name: Generate app assets
+        run: npx capacitor-assets generate --android
+      - name: Configure notification permissions and icon
+        shell: bash
+        run: |
+          set -euo pipefail
           M=android/app/src/main
           mkdir -p "$M/res/drawable" "$ANDROID_USER_HOME"
-          cp native/ic_stat_notify.xml "$M/res/drawable/"
-          cp native/debug.keystore "$ANDROID_USER_HOME/"
-          sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE"/><uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><application|' "$M/AndroidManifest.xml"
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cp native/ic_stat_notify.xml "$M/res/drawable/ic_stat_notify.xml"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text(encoding='utf-8')
+          permissions=[
+            'android.permission.POST_NOTIFICATIONS',
+            'android.permission.SCHEDULE_EXACT_ALARM',
+            'android.permission.VIBRATE',
+            'android.permission.RECEIVE_BOOT_COMPLETED',
+            'android.permission.WAKE_LOCK',
+          ]
+          missing=[x for x in permissions if f'android:name="{x}"' not in s]
+          if missing:
+            block=''.join(f'    <uses-permission android:name="{x}" />\n' for x in missing)
+            marker='<application'
+            if marker not in s: raise SystemExit('AndroidManifest.xml has no <application element')
+            s=s.replace(marker,block+marker,1)
+            p.write_text(s,encoding='utf-8')
+          print('Manifest notification permissions:', ', '.join(permissions))
+          PY
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
-        with: { name: apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+        with:
+          name: catatan-latihan-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
   exe:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - shell: bash
-        run: for z in *.zip; do if [ -f "$z" ]; then 7z x -y "$z"; fi; done
+      - name: Extract only the selected project archive
+        shell: pwsh
+        run: |
+          $projectZip = 'Catatan-Latihan-Notif-FIX-v2.zip'
+          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the V2 archive to repository root." }
+          Expand-Archive -LiteralPath $projectZip -DestinationPath . -Force
+          if (!(Test-Path 'package.json') -or !(Test-Path 'main.js')) { throw 'Project archive is missing Electron sources.' }
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm install
-      - run: npm run build:capacitor-plugins
-      - run: npx electron-builder --win portable --publish never
+        with:
+          node-version: 22
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+      - name: Bundle shared plugin proxies
+        run: npm run build:capacitor-plugins
+      - name: Build portable Windows EXE
+        run: npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
-        with: { name: exe, path: dist/*.exe }
+        with:
+          name: catatan-latihan-exe
+          path: dist/*.exe
+          if-no-files-found: error
