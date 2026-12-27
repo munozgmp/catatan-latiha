@@ -1,4 +1,4 @@
-name: Build Vain APK dan EXE 1.000 Exercises Final V5.2
+name: Build Vain APK dan EXE 1.000 Exercises Final V5.3
 on:
   push:
   workflow_dispatch:
@@ -12,12 +12,12 @@ jobs:
       ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Vain Final V5.2 project archive
+      - name: Extract Vain Final V5.3 project archive
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_ZIP="Vain-Final-v5-2.zip"
-          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the Library 1.000 Vain Final V5.2 archive to repository root."; exit 1; }
+          PROJECT_ZIP="Vain-Minor-v5-3.zip"
+          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the Library 1.000 Vain Final V5.3 archive to repository root."; exit 1; }
           unzip -o "$PROJECT_ZIP" -d .
           test -f package.json && test -f www/index.html && test -f capacitor.config.json
       - uses: actions/setup-node@v4
@@ -113,7 +113,7 @@ jobs:
               xml = xml.replace('</application>', receiver_block + '\n</application>', 1)
           manifest.write_text(xml, encoding='utf-8')
 
-          # Set a monotonic app version so this APK upgrades the installed Vain Final V5.2 build.
+          # Set a monotonic app version so this APK upgrades the installed Vain Final V5.3 build.
           gradle = Path('android/app/build.gradle')
           if not gradle.exists():
               gradle = Path('android/app/build.gradle.kts')
@@ -121,17 +121,17 @@ jobs:
               raise SystemExit('File Gradle modul app tidak ditemukan.')
           gs = gradle.read_text(encoding='utf-8')
           if re.search(r'versionCode\s+\d+', gs):
-              gs = re.sub(r'versionCode\s+\d+', 'versionCode 10', gs, count=1)
+              gs = re.sub(r'versionCode\s+\d+', 'versionCode 11', gs, count=1)
           elif re.search(r'versionCode\s*=\s*\d+', gs):
-              gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 10', gs, count=1)
+              gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 11', gs, count=1)
           else:
               raise SystemExit('versionCode tidak ditemukan dalam Gradle modul app.')
           if re.search(r'versionName\s+["\'][^"\']+["\']', gs):
-              gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName \"5.2.0\"', gs, count=1)
+              gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName \"5.3.0\"', gs, count=1)
           elif re.search(r'versionName\s*=\s*["\'][^"\']+["\']', gs):
-              gs = re.sub(r'versionName\s*=\s*["\'][^"\']+["\']', 'versionName = \"5.2.0\"', gs, count=1)
+              gs = re.sub(r'versionName\s*=\s*["\'][^"\']+["\']', 'versionName = \"5.3.0\"', gs, count=1)
           gradle.write_text(gs, encoding='utf-8')
-          print('NativeAlarmPlugin registered; receivers, permissions and APK versionCode 10 installed.')
+          print('NativeAlarmPlugin registered; receivers, permissions and APK versionCode 11 installed.')
           PY
       - name: Generate app assets
         run: npx capacitor-assets generate --android
@@ -144,7 +144,7 @@ jobs:
           ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: vain-apk-final-v5-2
+          name: vain-apk-minor-v5-3
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -152,11 +152,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract Vain Final V5.2 project archive
+      - name: Extract Vain Final V5.3 project archive
         shell: pwsh
         run: |
-          $projectZip = 'Vain-Final-v5-2.zip'
-          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the Library 1.000 Vain Final V5.2 archive to repository root." }
+          $projectZip = 'Vain-Minor-v5-3.zip'
+          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the Library 1.000 Vain Final V5.3 archive to repository root." }
           Expand-Archive -LiteralPath $projectZip -DestinationPath . -Force
           if (!(Test-Path 'package.json') -or !(Test-Path 'main.js')) { throw 'Project archive is missing Electron sources.' }
       - uses: actions/setup-node@v4
@@ -170,6 +170,6 @@ jobs:
         run: npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: vain-windows-exe-final-v5-2
+          name: vain-windows-exe-minor-v5-3
           path: dist/*.exe
           if-no-files-found: error
