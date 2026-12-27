@@ -1,4 +1,4 @@
-name: Build Catatan Latihan APK dan EXE
+name: Build Catatan Latihan APK dan EXE V4
 on:
   push:
   workflow_dispatch:
@@ -12,12 +12,12 @@ jobs:
       ANDROID_USER_HOME: /home/runner/.android
     steps:
       - uses: actions/checkout@v4
-      - name: Extract only the selected project archive
+      - name: Extract V4 project archive
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_ZIP="Catatan-Latihan-Notif-FIX-v3.zip"
-          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the V3 archive to repository root."; exit 1; }
+          PROJECT_ZIP="Catatan-Latihan-Notif-FIX-v4.zip"
+          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the V4 archive to repository root."; exit 1; }
           unzip -o "$PROJECT_ZIP" -d .
           test -f package.json && test -f www/index.html && test -f capacitor.config.json
       - uses: actions/setup-node@v4
@@ -31,53 +31,120 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Bundle Capacitor plugin proxies
         run: npm run build:capacitor-plugins
-      - name: Generate Android project and sync native plugins
+      - name: Generate Android project and sync plugins
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -d android ]; then
             npx cap sync android
           else
             npx cap add android
             npx cap sync android
           fi
-      - name: Generate app assets
-        run: npx capacitor-assets generate --android
-      - name: Configure notification permissions and icon
+      - name: Install native AlarmManager scheduler and custom sound
         shell: bash
         run: |
           set -euo pipefail
-          M=android/app/src/main
-          mkdir -p "$M/res/drawable" "$ANDROID_USER_HOME"
-          cp native/ic_stat_notify.xml "$M/res/drawable/ic_stat_notify.xml"
-          # Reuse the project's debug key so future APK builds can update the installed app in place.
+          JAVA_DIR="android/app/src/main/java/com/pribadi/catatanlatihan"
+          MAIN="android/app/src/main"
+          mkdir -p "$JAVA_DIR" "$MAIN/res/raw" "$ANDROID_USER_HOME"
+          cp native/android/com/pribadi/catatanlatihan/*.java "$JAVA_DIR/"
+          cp native/sound/cl_notification_tone.mp3 "$MAIN/res/raw/cl_notification_tone.mp3"
+          cp native/ic_stat_notify.xml "$MAIN/res/drawable/ic_stat_notify.xml"
           cp native/debug.keystore "$ANDROID_USER_HOME/debug.keystore"
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('android/app/src/main/AndroidManifest.xml')
-          s=p.read_text(encoding='utf-8')
-          permissions=[
-            'android.permission.POST_NOTIFICATIONS',
-            'android.permission.SCHEDULE_EXACT_ALARM',
-            'android.permission.VIBRATE',
-            'android.permission.RECEIVE_BOOT_COMPLETED',
-            'android.permission.WAKE_LOCK',
+          import re
+          # Register the Capacitor custom plugin in MainActivity.
+          mains = list(Path('android/app/src/main/java').rglob('MainActivity.java'))
+          if not mains:
+              raise SystemExit('MainActivity.java tidak ditemukan setelah cap add android.')
+          p = mains[0]
+          s = p.read_text(encoding='utf-8')
+          import_line = 'import com.pribadi.catatanlatihan.NativeAlarmPlugin;'
+          if import_line not in s:
+              pkg = re.search(r'^package\s+[^;]+;\s*', s, re.M)
+              if not pkg:
+                  raise SystemExit('Deklarasi package MainActivity tidak ditemukan.')
+              s = s[:pkg.end()] + '\n' + import_line + s[pkg.end():]
+          if 'registerPlugin(NativeAlarmPlugin.class)' not in s:
+              method = re.search(r'public\s+void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{', s)
+              if method:
+                  s = s[:method.end()] + '\n        registerPlugin(NativeAlarmPlugin.class);' + s[method.end():]
+              else:
+                  cls = re.search(r'public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{', s)
+                  if not cls:
+                      raise SystemExit('Kelas MainActivity tidak cocok dengan template Capacitor.')
+                  s = (s[:cls.end()] + '\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n'
+                       '        registerPlugin(NativeAlarmPlugin.class);\n'
+                       '        super.onCreate(savedInstanceState);\n'
+                       '    }\n' + s[cls.end():])
+          p.write_text(s, encoding='utf-8')
+
+          # Manifest permissions and explicit receivers for alarms/reboot recovery.
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text(encoding='utf-8')
+          permissions = [
+              'android.permission.POST_NOTIFICATIONS',
+              'android.permission.SCHEDULE_EXACT_ALARM',
+              'android.permission.VIBRATE',
+              'android.permission.RECEIVE_BOOT_COMPLETED',
           ]
-          missing=[x for x in permissions if f'android:name="{x}"' not in s]
+          missing = [x for x in permissions if f'android:name="{x}"' not in xml]
           if missing:
-            block=''.join(f'    <uses-permission android:name="{x}" />\n' for x in missing)
-            marker='<application'
-            if marker not in s: raise SystemExit('AndroidManifest.xml has no <application element')
-            s=s.replace(marker,block+marker,1)
-            p.write_text(s,encoding='utf-8')
-          print('Manifest notification permissions:', ', '.join(permissions))
+              block = ''.join(f'    <uses-permission android:name="{x}" />\n' for x in missing)
+              marker = '<application'
+              if marker not in xml:
+                  raise SystemExit('Tag <application> tidak ditemukan di AndroidManifest.xml.')
+              xml = xml.replace(marker, block + marker, 1)
+          receiver_block = '''
+              <receiver android:name="com.pribadi.catatanlatihan.AlarmReceiver" android:enabled="true" android:exported="false" />
+              <receiver android:name="com.pribadi.catatanlatihan.BootReceiver" android:enabled="true" android:exported="false">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      <action android:name="android.intent.action.TIME_SET" />
+                      <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                      <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                  </intent-filter>
+              </receiver>
+          '''
+          if 'com.pribadi.catatanlatihan.AlarmReceiver' not in xml:
+              xml = xml.replace('</application>', receiver_block + '\n</application>', 1)
+          manifest.write_text(xml, encoding='utf-8')
+
+          # Set a monotonic app version so this APK upgrades the installed V3 build.
+          gradle = Path('android/app/build.gradle')
+          if not gradle.exists():
+              gradle = Path('android/app/build.gradle.kts')
+          if not gradle.exists():
+              raise SystemExit('File Gradle modul app tidak ditemukan.')
+          gs = gradle.read_text(encoding='utf-8')
+          if re.search(r'versionCode\s+\d+', gs):
+              gs = re.sub(r'versionCode\s+\d+', 'versionCode 4', gs, count=1)
+          elif re.search(r'versionCode\s*=\s*\d+', gs):
+              gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 4', gs, count=1)
+          else:
+              raise SystemExit('versionCode tidak ditemukan dalam Gradle modul app.')
+          if re.search(r'versionName\s+["\'][^"\']+["\']', gs):
+              gs = re.sub(r'versionName\s+["\'][^"\']+["\']', 'versionName \"4.0.0\"', gs, count=1)
+          elif re.search(r'versionName\s*=\s*["\'][^"\']+["\']', gs):
+              gs = re.sub(r'versionName\s*=\s*["\'][^"\']+["\']', 'versionName = \"4.0.0\"', gs, count=1)
+          gradle.write_text(gs, encoding='utf-8')
+          print('NativeAlarmPlugin registered; receivers, permissions and APK versionCode 4 installed.')
           PY
+      - name: Generate app assets
+        run: npx capacitor-assets generate --android
       - name: Build debug APK
+        shell: bash
         run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: catatan-latihan-apk
+          name: catatan-latihan-apk-v4
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -85,11 +152,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract only the selected project archive
+      - name: Extract V4 project archive
         shell: pwsh
         run: |
-          $projectZip = 'Catatan-Latihan-Notif-FIX-v3.zip'
-          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the V3 archive to repository root." }
+          $projectZip = 'Catatan-Latihan-Notif-FIX-v4.zip'
+          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the V4 archive to repository root." }
           Expand-Archive -LiteralPath $projectZip -DestinationPath . -Force
           if (!(Test-Path 'package.json') -or !(Test-Path 'main.js')) { throw 'Project archive is missing Electron sources.' }
       - uses: actions/setup-node@v4
@@ -103,6 +170,6 @@ jobs:
         run: npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: catatan-latihan-exe
+          name: catatan-latihan-exe-v4
           path: dist/*.exe
           if-no-files-found: error
