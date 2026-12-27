@@ -1,3 +1,4 @@
+
 name: Build Vain APK dan EXE 1.000 Exercises Final V5.3.1
 on:
   push:
@@ -16,7 +17,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_ZIP="Vain-Minor-v5-3-1.zip"
+          PROJECT_ZIP="Vain-Final-v5-3-1.zip"
           test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the Library 1.000 Vain Final V5.3.1 archive to repository root."; exit 1; }
           unzip -o "$PROJECT_ZIP" -d .
           test -f package.json && test -f www/index.html && test -f capacitor.config.json
@@ -155,7 +156,7 @@ jobs:
       - name: Extract Vain Final V5.3.1 project archive
         shell: pwsh
         run: |
-          $projectZip = 'Vain-Minor-v5-3-1.zip'
+          $projectZip = 'Vain-Final-v5-3-1.zip'
           if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the Library 1.000 Vain Final V5.3.1 archive to repository root." }
           Expand-Archive -LiteralPath $projectZip -DestinationPath . -Force
           if (!(Test-Path 'package.json') -or !(Test-Path 'main.js')) { throw 'Project archive is missing Electron sources.' }
