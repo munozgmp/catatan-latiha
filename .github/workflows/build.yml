@@ -1,4 +1,3 @@
-
 name: Build Vain APK dan EXE 1.000 Exercises Final V5.3.1
 on:
   push:
@@ -88,6 +87,7 @@ jobs:
           permissions = [
               'android.permission.POST_NOTIFICATIONS',
               'android.permission.SCHEDULE_EXACT_ALARM',
+              'android.permission.USE_EXACT_ALARM',
               'android.permission.VIBRATE',
               'android.permission.RECEIVE_BOOT_COMPLETED',
           ]
@@ -122,9 +122,9 @@ jobs:
               raise SystemExit('File Gradle modul app tidak ditemukan.')
           gs = gradle.read_text(encoding='utf-8')
           if re.search(r'versionCode\s+\d+', gs):
-              gs = re.sub(r'versionCode\s+\d+', 'versionCode 12', gs, count=1)
+              gs = re.sub(r'versionCode\s+\d+', 'versionCode 13', gs, count=1)
           elif re.search(r'versionCode\s*=\s*\d+', gs):
-              gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 12', gs, count=1)
+              gs = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 13', gs, count=1)
           else:
               raise SystemExit('versionCode tidak ditemukan dalam Gradle modul app.')
           if re.search(r'versionName\s+["\'][^"\']+["\']', gs):
@@ -132,7 +132,7 @@ jobs:
           elif re.search(r'versionName\s*=\s*["\'][^"\']+["\']', gs):
               gs = re.sub(r'versionName\s*=\s*["\'][^"\']+["\']', 'versionName = \"5.3.1\"', gs, count=1)
           gradle.write_text(gs, encoding='utf-8')
-          print('NativeAlarmPlugin registered; receivers, permissions and APK versionCode 12 installed.')
+          print('NativeAlarmPlugin registered; receivers, permissions and APK versionCode 13 installed.')
           PY
       - name: Generate app assets
         run: npx capacitor-assets generate --android
