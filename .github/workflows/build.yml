@@ -16,8 +16,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROJECT_ZIP="Catatan-Latihan-Notif-FIX-v2.zip"
-          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the V2 archive to repository root."; exit 1; }
+          PROJECT_ZIP="Catatan-Latihan-Notif-FIX-v3.zip"
+          test -f "$PROJECT_ZIP" || { echo "Missing $PROJECT_ZIP. Upload the V3 archive to repository root."; exit 1; }
           unzip -o "$PROJECT_ZIP" -d .
           test -f package.json && test -f www/index.html && test -f capacitor.config.json
       - uses: actions/setup-node@v4
@@ -48,6 +48,8 @@ jobs:
           M=android/app/src/main
           mkdir -p "$M/res/drawable" "$ANDROID_USER_HOME"
           cp native/ic_stat_notify.xml "$M/res/drawable/ic_stat_notify.xml"
+          # Reuse the project's debug key so future APK builds can update the installed app in place.
+          cp native/debug.keystore "$ANDROID_USER_HOME/debug.keystore"
           python3 - <<'PY'
           from pathlib import Path
           p=Path('android/app/src/main/AndroidManifest.xml')
@@ -86,8 +88,8 @@ jobs:
       - name: Extract only the selected project archive
         shell: pwsh
         run: |
-          $projectZip = 'Catatan-Latihan-Notif-FIX-v2.zip'
-          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the V2 archive to repository root." }
+          $projectZip = 'Catatan-Latihan-Notif-FIX-v3.zip'
+          if (!(Test-Path $projectZip)) { throw "Missing $projectZip. Upload the V3 archive to repository root." }
           Expand-Archive -LiteralPath $projectZip -DestinationPath . -Force
           if (!(Test-Path 'package.json') -or !(Test-Path 'main.js')) { throw 'Project archive is missing Electron sources.' }
       - uses: actions/setup-node@v4
