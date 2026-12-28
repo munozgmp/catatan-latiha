@@ -168,7 +168,7 @@ jobs:
       - name: Bundle shared plugin proxies
         run: npm run build:capacitor-plugins
       - name: Build portable Windows EXE
-        run: npx electron-builder --win portable --publish never
+        run: npx electron-builder --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: vain-windows-exe-final-v5-3-1
